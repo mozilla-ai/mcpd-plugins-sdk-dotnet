@@ -53,5 +53,3 @@ CodeCoverage/
 TestResult.xml
 nunit-*.xml
 
-# Auto-generated proto files.
-**/proto/

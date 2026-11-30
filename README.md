@@ -97,38 +97,79 @@ The `BasePlugin` class provides default implementations for all plugin methods. 
 
 ### Modifying Requests
 
-Plugins can modify incoming HTTP requests by setting the `ModifiedRequest` field in the returned `HTTPResponse`. This allows plugins to transform requests before they reach downstream handlers:
+A plugin returns the change it wants on the `HTTPResponse` and leaves `Continue` true.
+
+Two fields describe a request change, and a host reads only the one its own schema carries, so set both. `ModifiedRequest` is deprecated and is the field hosts read today. `RequestChange` replaces it and names only the parts that change, but it arrived in mcpd-proto v0.1.1, so a host built against v0.1.0 puts it in its unknown fields and drops it without an error.
 
 ```csharp
 public override Task<HTTPResponse> HandleRequest(HTTPRequest request, Grpc.Core.ServerCallContext context)
 {
-    // Create a modified version of the request.
-    var modifiedRequest = new HTTPRequest
+    // RequestChange names only what changes.
+    var change = new RequestChange();
+    change.SetHeaders["X-Custom-Header"] = new HeaderValues { Values = { "added-by-plugin" } };
+    change.RemoveHeaders.Add("X-Internal-Debug");
+
+    // ModifiedRequest carries a whole request, so copy every part you want kept. A host that
+    // applies this field takes the method, path, headers and body from it.
+    var modified = new HTTPRequest
     {
         Method = request.Method,
-        Url = request.Url,
         Path = request.Path,
-        Body = request.Body,
-        RemoteAddr = request.RemoteAddr,
-        RequestUri = request.RequestUri
+        Body = request.Body
     };
 
-    // Copy and modify headers.
     foreach (var header in request.Headers)
     {
-        modifiedRequest.Headers.Add(header.Key, header.Value);
+        modified.Headers[header.Key] = header.Value;
     }
-    modifiedRequest.Headers["X-Custom-Header"] = "added-by-plugin";
 
-    // Return response with modified request.
-    return Task.FromResult(new HTTPResponse
-    {
-        Continue = true,
-        StatusCode = 0,
-        ModifiedRequest = modifiedRequest
-    });
+    modified.Headers["X-Custom-Header"] = "added-by-plugin";
+    modified.Headers.Remove("X-Internal-Debug");
+
+    var response = new HTTPResponse { Continue = true, RequestChange = change };
+
+    // Setting a deprecated field raises CS0612, which TreatWarningsAsErrors turns into an error.
+#pragma warning disable 0612
+    response.ModifiedRequest = modified;
+#pragma warning restore 0612
+
+    return Task.FromResult(response);
 }
 ```
+
+Keep both fields describing the same change. A host that reads `RequestChange` ignores `ModifiedRequest`, so a difference between the two becomes a difference in behavior between host versions.
+
+On `RequestChange`, an unset field leaves that part of the request unchanged, so an empty `RequestChange` changes nothing. The host removes `RemoveHeaders` before applying `SetHeaders`, so a name in both ends up set. The host owns message framing and ignores `Content-Length` and `Transfer-Encoding` in either field.
+
+The host decides whether to apply a change at all. Where it runs plugins in order, each plugin sees the result of the one before it. Where it runs them concurrently, it applies no change. A plugin cannot observe which of the two it is in, so treat a change as a request rather than a guarantee.
+
+`ResponseChange` holds the same position on the response flow, and carries `SetHeaders`, `RemoveHeaders`, `Body` and `StatusCode`. It arrived in the same schema version, so set the `Headers`, `Body` and `StatusCode` on the returned `HTTPResponse` as well, which is what a host applies today.
+
+### Body and Status Code Presence
+
+On `RequestChange` and `ResponseChange`, `Body` and `StatusCode` distinguish absent from empty, so read them through their presence properties:
+
+| State | Meaning |
+|-------|---------|
+| `HasBody` is false | Leave the body unchanged |
+| `HasBody` is true and `Body` is empty | Clear the body |
+| `HasBody` is true and `Body` is non-empty | Replace the body |
+
+Testing `Body.Length > 0` collapses the first two rows and silently discards a request to clear the body. `HasStatusCode` on `ResponseChange` follows the same rule. The host sets `Content-Length` after a body change, so a plugin must not set it.
+
+`HTTPResponse` itself carries no presence properties. Its `StatusCode` and `Body` are plain fields, so an unset field and a zero value are the same thing, and the rule above does not apply to them.
+
+### Short-Circuiting a Request
+
+Set `Continue` false to answer the request yourself. The host then sends the `StatusCode`, `Headers`, `HeaderValues` and `Body` on the returned `HTTPResponse`, discards the change fields, and ends the exchange, so the response flow does not run.
+
+Set `StatusCode` in the range 200 to 599 whenever you do this. The field has no presence, so the host cannot tell a deliberate zero from an unset field, and it sends 500 for any value outside that range. The `Continue` true examples above leave `StatusCode` at 0, which the host ignores on that path; the same value under `Continue` false becomes a 500.
+
+### Reading Headers
+
+`Headers` holds the first value of each header name. `HeaderValues` holds every value, and a name present there overrides the same name in `Headers`. Header names are case-insensitive as in HTTP, but a protobuf map key is case-sensitive, so fold a name's case before looking it up.
+
+`HeaderValues` arrived in mcpd-proto v0.1.1, so a host built against v0.1.0 sends none and reads none. Read `Headers` and treat `HeaderValues` as an addition a newer host supplies. When sending headers, set both fields for every name, so a host that knows only `Headers` still sees them.
 
 ### Logging
 
@@ -197,17 +238,15 @@ dotnet run -- --address localhost:50051 --network tcp
 
 ## Proto Versioning
 
-The SDK automatically downloads proto definitions from [mcpd-proto](https://github.com/mozilla-ai/mcpd-proto) at build time.
+The proto definitions from [mcpd-proto](https://github.com/mozilla-ai/mcpd-proto) are vendored into this repository, so the build needs no network access and compiles the same bytes every time. The tag they came from is recorded in `PROTO_VERSION` at the repository root, and CI fails if the vendored copy and that tag disagree.
 
-Current proto version: **v0.0.3**
+Current proto version: **v0.1.2**
 
 | Version Type | Description |
 |--------------|-------------|
 | API Version | `plugins/v1/` (in proto repo) maps to `MozillaAI.Mcpd.Plugins.V1` namespace (in SDK) |
 | Release Version | Proto repo tags like `v0.0.1`, `v0.0.2`, etc. |
 | SDK Version | This repo's tags track SDK releases and may differ from proto versions |
-
-To update the proto version, modify the `<ProtoVersion>` property in the SDK `.csproj` file.
 
 ## Repository Structure
 
@@ -216,14 +255,17 @@ mcpd-plugins-sdk-dotnet/
 ├── README.md                       # This file.
 ├── LICENSE                         # Apache 2.0 license.
 ├── mcpd-plugins-sdk-dotnet.sln     # Solution file.
-├── .gitignore                      # Ignores proto/ and bin/obj directories.
+├── .gitignore                      # Ignores bin/obj directories.
+├── PROTO_VERSION                   # mcpd-proto tag the vendored proto came from.
+├── scripts/
+│   └── sync-proto.sh               # Updates or checks the vendored proto.
 ├── src/
 │   └── MozillaAI.Mcpd.Plugins.Sdk/
 │       ├── MozillaAI.Mcpd.Plugins.Sdk.csproj  # SDK project file.
 │       ├── BasePlugin.cs                       # BasePlugin helper class.
 │       ├── PluginServer.cs                     # PluginServer helper class.
 │       ├── FlowConstants.cs                    # Flow enum constants.
-│       └── proto/                              # Downloaded protos (auto-generated, gitignored).
+│       └── proto/                              # Vendored protos, pinned by PROTO_VERSION.
 └── examples/
     └── MyPlugin/
         ├── MyPlugin.csproj         # Example plugin project.
@@ -244,7 +286,7 @@ mcpd-plugins-sdk-dotnet/
 dotnet build
 ```
 
-The proto files are automatically downloaded during the build process via the `FetchProto` target defined in the `.csproj` file.
+The build compiles the vendored proto and never downloads it. A missing proto fails the build; run `./scripts/sync-proto.sh update` to restore it from the recorded tag. The build checks only that the proto is present, because confirming it matches `PROTO_VERSION` needs network access. The `proto-pin` CI job makes that comparison.
 
 ### Running the Example
 
@@ -255,9 +297,12 @@ dotnet run -- --address /tmp/my-plugin.sock --network unix
 
 ### Updating Proto Version
 
-1. Edit the `<ProtoVersion>` property in `src/MozillaAI.Mcpd.Plugins.Sdk/MozillaAI.Mcpd.Plugins.Sdk.csproj`
-2. Run `dotnet clean` and `dotnet build`
-3. Commit the updated project file
+1. Edit `PROTO_VERSION` to the new mcpd-proto tag
+2. Run `./scripts/sync-proto.sh update`
+3. Run `dotnet build` and fix any call site the new schema breaks
+4. Commit `PROTO_VERSION` and the vendored proto together
+
+To verify the vendored proto still matches the recorded tag without changing it, run `./scripts/sync-proto.sh check`.
 
 ## Health Checking
 

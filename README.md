@@ -32,6 +32,7 @@ The SDK provides the `PluginServer` helper and `BasePlugin` class to minimize bo
 
 ```csharp
 using Google.Protobuf.WellKnownTypes;
+using Microsoft.Extensions.Logging;
 using MozillaAI.Mcpd.Plugins.V1;
 
 public class MyPlugin : BasePlugin
@@ -42,7 +43,7 @@ public class MyPlugin : BasePlugin
         {
             Name = "my-plugin",
             Version = "1.0.0",
-            Description = "Example plugin that does something useful"
+            Description = "Example plugin that logs each request"
         });
     }
 
@@ -56,19 +57,11 @@ public class MyPlugin : BasePlugin
 
     public override Task<HTTPResponse> HandleRequest(HTTPRequest request, Grpc.Core.ServerCallContext context)
     {
-        var response = new HTTPResponse
-        {
-            Continue = true,
-            StatusCode = 0,
-            Body = request.Body
-        };
+        Logger.LogInformation("Saw {Method} {Path}", request.Method, request.Path);
 
-        foreach (var header in request.Headers)
-        {
-            response.Headers.Add(header.Key, header.Value);
-        }
-
-        return Task.FromResult(response);
+        // The host ignores StatusCode, Headers, HeaderValues and Body when Continue is true, so
+        // setting them here would have no effect.
+        return Task.FromResult(new HTTPResponse { Continue = true });
     }
 }
 
@@ -80,6 +73,8 @@ public class Program
     }
 }
 ```
+
+The plugin above observes the request and changes nothing. A plugin that modifies a request sets a change field on the reply instead, which the Modifying Requests section below describes.
 
 The `BasePlugin` class provides default implementations for all plugin methods. Override only the methods you need:
 

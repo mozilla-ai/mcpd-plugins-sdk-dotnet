@@ -44,11 +44,27 @@ url="https://raw.githubusercontent.com/mozilla-ai/mcpd-proto/${tag}/plugins/v1/p
 tmp="$(mktemp)"
 trap 'rm -f "$tmp"' EXIT
 
-if ! curl -fsSL --proto '=https' --proto-redir '=https' "$url" -o "$tmp"; then
-    echo "Failed to download the proto for tag ${tag}." >&2
-    echo "Check that ${tag} is a published mcpd-proto tag." >&2
-    exit 1
-fi
+# Branch on the HTTP status rather than curl's exit status, which varies with the flags in use.
+# A transport failure reports no status, which curl writes as 000.
+http_code="$(curl -sSL --proto '=https' --proto-redir '=https' --retry 3 --retry-connrefused \
+    --write-out '%{http_code}' --output "$tmp" "$url")" || http_code="000"
+
+case "$http_code" in
+    200) ;;
+    404)
+        echo "No proto published for tag ${tag}." >&2
+        echo "Check that ${tag} is a published mcpd-proto tag." >&2
+        exit 1
+        ;;
+    000)
+        echo "Could not reach the proto source for tag ${tag}." >&2
+        exit 1
+        ;;
+    *)
+        echo "The proto source returned status ${http_code} for tag ${tag}." >&2
+        exit 1
+        ;;
+esac
 
 if [[ "$mode" == "update" ]]; then
     mkdir -p "$(dirname "$VENDORED_PROTO")"
@@ -63,12 +79,23 @@ if [[ ! -f "$VENDORED_PROTO" ]]; then
     exit 1
 fi
 
-if diff -u "$VENDORED_PROTO" "$tmp"; then
-    echo "Vendored proto matches ${tag}."
-    exit 0
-fi
+diff_status=0
+diff -u "$VENDORED_PROTO" "$tmp" || diff_status=$?
 
-echo >&2
-echo "The vendored proto does not match ${tag}." >&2
-echo "Run '$(basename "$0") update' to replace it, or correct PROTO_VERSION." >&2
-exit 1
+case "$diff_status" in
+    0)
+        echo "Vendored proto matches ${tag}."
+        exit 0
+        ;;
+    1)
+        echo >&2
+        echo "The vendored proto does not match ${tag}." >&2
+        echo "Run '$(basename "$0") update' to replace it, or correct PROTO_VERSION." >&2
+        exit 1
+        ;;
+    *)
+        # Neither copy was shown to be wrong, so do not suggest replacing one.
+        echo "Could not compare the vendored proto with ${tag}." >&2
+        exit 3
+        ;;
+esac

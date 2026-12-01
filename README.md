@@ -59,8 +59,8 @@ public class MyPlugin : BasePlugin
     {
         Logger.LogInformation("Saw {Method} {Path}", request.Method, request.Path);
 
-        // The host ignores StatusCode, Headers, HeaderValues and Body when Continue is true, so
-        // setting them here would have no effect.
+        // On the request flow the host applies only a change field, so setting StatusCode,
+        // Headers, HeaderValues or Body here would have no effect.
         return Task.FromResult(new HTTPResponse { Continue = true });
     }
 }

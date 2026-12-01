@@ -148,7 +148,7 @@ The two fields need different code to express the same change. `RemoveHeaders` n
 
 Keep both fields describing the same change. A host that reads `RequestChange` ignores `ModifiedRequest`, so a difference between the two becomes a difference in behavior between host versions.
 
-On `RequestChange`, an unset field leaves that part of the request unchanged, so an empty `RequestChange` changes nothing. The host removes `RemoveHeaders` before applying `SetHeaders`, so a name in both ends up set. The host owns message framing and ignores `Content-Length` and `Transfer-Encoding` in either field.
+On `RequestChange`, an unset field leaves that part of the request unchanged, so an empty `RequestChange` changes nothing. An entry in `SetHeaders` holding no values also changes nothing, so clear a header through `RemoveHeaders` rather than through an empty entry. The host removes `RemoveHeaders` before applying `SetHeaders`, so a name in both ends up set. The host owns message framing and ignores `Content-Length` and `Transfer-Encoding` in either field.
 
 The host decides whether to apply a change at all. Where it runs plugins in order, each plugin sees the result of the one before it. Where it runs them concurrently, it applies no change. A plugin cannot observe which of the two it is in, so treat a change as a request rather than a guarantee.
 
@@ -176,7 +176,9 @@ Set `StatusCode` in the range 200 to 599 whenever you do this. The field has no 
 
 ### Reading Headers
 
-`Headers` holds the first value of each header name. `HeaderValues` holds every value, and a name present there overrides the same name in `Headers`. Header names are case-insensitive as in HTTP, but a protobuf map key is case-sensitive, so fold a name's case before looking it up. Send one spelling of each name, because a map holding both `X-Request-Id` and `x-request-id` leaves a receiver that folds case no defined value to pick.
+`Headers` holds the first value of each header name. `HeaderValues` holds every value, and a name holding at least one value there overrides the same name in `Headers`. Header names are case-insensitive as in HTTP, but a protobuf map key is case-sensitive, so fold a name's case before looking it up. Send one spelling of each name, because a map holding both `X-Request-Id` and `x-request-id` leaves a receiver that folds case no defined value to pick.
+
+An entry holding no values means the same as no entry, so it leaves the `Headers` value in place. Protobuf keeps such an entry on the wire, where it is present with an empty `Values`, so test `Values.Count` and not key presence. Keying on presence alone discards the value `Headers` gives the name and reads the header as empty.
 
 `HeaderValues` arrived in mcpd-proto v0.1.1, so a host built against v0.1.0 sends none and reads none. Read `Headers` and treat `HeaderValues` as an addition a newer host supplies. When sending headers, set both fields for every name, so a host that knows only `Headers` still sees them.
 

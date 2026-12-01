@@ -48,7 +48,8 @@ trap 'rm -f "$tmp"' EXIT
 
 # Branch on the HTTP status rather than curl's exit status, which varies with the flags in use.
 # A transport failure reports no status, which curl writes as 000.
-http_code="$(curl -sSL --proto '=https' --proto-redir '=https' --retry 3 --retry-connrefused \
+http_code="$(curl -sSL --proto '=https' --proto-redir '=https' \
+    --retry 3 --retry-connrefused --max-time 60 --retry-max-time 120 \
     --write-out '%{http_code}' --output "$tmp" "$url")" || http_code="000"
 
 case "$http_code" in

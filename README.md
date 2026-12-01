@@ -278,7 +278,7 @@ mcpd-plugins-sdk-dotnet/
 ### Prerequisites
 
 - .NET 9.0 SDK or later
-- Protocol Buffer Compiler (protoc) - automatically installed via `Grpc.Tools` NuGet package
+- Protocol Buffer Compiler (protoc) on PATH, which `scripts/sync-proto.sh` uses to parse a downloaded schema. The SDK build does not need it, because `Grpc.Tools` carries its own copy.
 
 ### Building the SDK
 

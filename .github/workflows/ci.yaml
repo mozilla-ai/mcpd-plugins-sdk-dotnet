@@ -117,6 +117,16 @@ jobs:
       - name: Checkout code
         uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8 # v5.0.0
 
+      # The check only parses the downloaded schema, so any proto3-capable protoc serves here.
+      # The build job compiles the vendored copy with the protoc version the project pins.
+      # NOTE: libprotobuf-dev carries the well-known type schemas the plugin schema imports.
+      # protobuf-compiler only recommends it, so naming it keeps the parse working under
+      # --no-install-recommends.
+      - name: Install protoc
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends protobuf-compiler libprotobuf-dev
+
       - name: Verify the vendored proto matches PROTO_VERSION
         run: ./scripts/sync-proto.sh check
 

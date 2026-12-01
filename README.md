@@ -118,13 +118,20 @@ public override Task<HTTPResponse> HandleRequest(HTTPRequest request, Grpc.Core.
         Body = request.Body
     };
 
+    // A map key is case-sensitive, so compare each name rather than index by it. This drops
+    // X-Internal-Debug whatever its case, and leaves one spelling of X-Custom-Header.
     foreach (var header in request.Headers)
     {
+        if (header.Key.Equals("X-Internal-Debug", StringComparison.OrdinalIgnoreCase)
+            || header.Key.Equals("X-Custom-Header", StringComparison.OrdinalIgnoreCase))
+        {
+            continue;
+        }
+
         modified.Headers[header.Key] = header.Value;
     }
 
     modified.Headers["X-Custom-Header"] = "added-by-plugin";
-    modified.Headers.Remove("X-Internal-Debug");
 
     var response = new HTTPResponse { Continue = true, RequestChange = change };
 
@@ -136,6 +143,8 @@ public override Task<HTTPResponse> HandleRequest(HTTPRequest request, Grpc.Core.
     return Task.FromResult(response);
 }
 ```
+
+The two fields need different code to express the same change. `RemoveHeaders` names a header and the host folds its case, but `ModifiedRequest.Headers` is a map the plugin builds, so an exact-match remove leaves a differently cased name in place.
 
 Keep both fields describing the same change. A host that reads `RequestChange` ignores `ModifiedRequest`, so a difference between the two becomes a difference in behavior between host versions.
 
@@ -167,7 +176,7 @@ Set `StatusCode` in the range 200 to 599 whenever you do this. The field has no 
 
 ### Reading Headers
 
-`Headers` holds the first value of each header name. `HeaderValues` holds every value, and a name present there overrides the same name in `Headers`. Header names are case-insensitive as in HTTP, but a protobuf map key is case-sensitive, so fold a name's case before looking it up.
+`Headers` holds the first value of each header name. `HeaderValues` holds every value, and a name present there overrides the same name in `Headers`. Header names are case-insensitive as in HTTP, but a protobuf map key is case-sensitive, so fold a name's case before looking it up. Send one spelling of each name, because a map holding both `X-Request-Id` and `x-request-id` leaves a receiver that folds case no defined value to pick.
 
 `HeaderValues` arrived in mcpd-proto v0.1.1, so a host built against v0.1.0 sends none and reads none. Read `Headers` and treat `HeaderValues` as an addition a newer host supplies. When sending headers, set both fields for every name, so a host that knows only `Headers` still sees them.
 

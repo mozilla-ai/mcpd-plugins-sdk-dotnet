@@ -143,7 +143,7 @@ The two fields need different code to express the same change. `RemoveHeaders` n
 
 Keep both fields describing the same change. A host that reads `RequestChange` ignores `ModifiedRequest`, so a difference between the two becomes a difference in behavior between host versions.
 
-On `RequestChange`, an unset field leaves that part of the request unchanged, so an empty `RequestChange` changes nothing. An entry in `SetHeaders` holding no values also changes nothing, so clear a header through `RemoveHeaders` rather than through an empty entry. The host removes `RemoveHeaders` before applying `SetHeaders`, so a name in both ends up set. The host owns message framing and ignores `Content-Length` and `Transfer-Encoding` in either field.
+On `RequestChange`, an unset field leaves that part of the request unchanged, so an empty `RequestChange` changes nothing. An entry in `SetHeaders` holding no values also changes nothing, so clear a header through `RemoveHeaders` rather than through an empty entry. The host removes `RemoveHeaders` before applying `SetHeaders`, so a name in both ends up set, unless its `SetHeaders` entry holds no values, which leaves the name removed. The host owns message framing and ignores `Content-Length` and `Transfer-Encoding` in either field.
 
 The host decides whether to apply a change at all. Where it runs plugins in order, each plugin sees the result of the one before it. Where it runs them concurrently, it applies no change. A plugin cannot observe which of the two it is in, so treat a change as a request rather than a guarantee.
 

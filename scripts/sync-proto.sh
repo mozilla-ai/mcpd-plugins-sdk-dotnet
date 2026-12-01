@@ -68,6 +68,17 @@ case "$http_code" in
         ;;
 esac
 
+# A successful status says the request was answered, not that the answer is a schema.
+if [[ ! -s "$tmp" ]]; then
+    echo "The proto source returned an empty body for tag ${tag}." >&2
+    exit 1
+fi
+
+if ! grep -q '^syntax = "proto3";' "$tmp"; then
+    echo "The proto source returned a body that is not a proto3 schema for tag ${tag}." >&2
+    exit 1
+fi
+
 if [[ "$mode" == "update" ]]; then
     mkdir -p "$(dirname "$VENDORED_PROTO")"
     cat "$tmp" > "$VENDORED_PROTO"

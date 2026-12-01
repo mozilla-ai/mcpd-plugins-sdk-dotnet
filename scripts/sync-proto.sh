@@ -33,7 +33,9 @@ fi
 
 tag="$(tr -d '[:space:]' < "$VERSION_FILE")"
 
-# The tag is interpolated into a URL path, so reject any value that could move the fetch elsewhere.
+# NOTE: The tag is interpolated into a URL path. Any widening of this pattern must keep '/', '#' and
+# '?' rejected, because each one moves the fetch to another repository or truncates the path.
+# Requiring a release tag also rejects a branch name, so the pin cannot name a mutable ref.
 if [[ ! "$tag" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
     echo "PROTO_VERSION must hold one mcpd-proto release tag, for example v0.1.2." >&2
     exit 1

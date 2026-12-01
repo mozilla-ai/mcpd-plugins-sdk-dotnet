@@ -32,8 +32,10 @@ if [[ ! -f "$VERSION_FILE" ]]; then
 fi
 
 tag="$(tr -d '[:space:]' < "$VERSION_FILE")"
-if [[ -z "$tag" ]]; then
-    echo "PROTO_VERSION is empty. It must hold one mcpd-proto tag, for example v0.1.2." >&2
+
+# The tag is interpolated into a URL path, so reject any value that could move the fetch elsewhere.
+if [[ ! "$tag" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+    echo "PROTO_VERSION must hold one mcpd-proto release tag, for example v0.1.2." >&2
     exit 1
 fi
 
@@ -42,7 +44,7 @@ url="https://raw.githubusercontent.com/mozilla-ai/mcpd-proto/${tag}/plugins/v1/p
 tmp="$(mktemp)"
 trap 'rm -f "$tmp"' EXIT
 
-if ! curl -fsSL "$url" -o "$tmp"; then
+if ! curl -fsSL --proto '=https' --proto-redir '=https' "$url" -o "$tmp"; then
     echo "Failed to download the proto for tag ${tag}." >&2
     echo "Check that ${tag} is a published mcpd-proto tag." >&2
     exit 1

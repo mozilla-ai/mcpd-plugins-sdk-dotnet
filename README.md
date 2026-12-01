@@ -247,7 +247,7 @@ dotnet run -- --address localhost:50051 --network tcp
 
 ## Proto Versioning
 
-The proto definitions from [mcpd-proto](https://github.com/mozilla-ai/mcpd-proto) are vendored into this repository, so the build needs no network access and compiles the same bytes every time. The tag they came from is recorded in `PROTO_VERSION` at the repository root, and CI fails if the vendored copy and that tag disagree.
+The proto definitions from [mcpd-proto](https://github.com/mozilla-ai/mcpd-proto) are vendored into this repository, so the build never fetches them and compiles the same schema bytes every time. A build still restores NuGet packages, so a fresh checkout needs network access until those are cached. The tag the protos came from is recorded in `PROTO_VERSION` at the repository root, and CI fails if the vendored copy and that tag disagree.
 
 Current proto version: **v0.1.2**
 

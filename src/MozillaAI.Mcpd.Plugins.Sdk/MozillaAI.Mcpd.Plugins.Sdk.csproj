@@ -4,7 +4,7 @@
     <TargetFramework>net9.0</TargetFramework>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
-    <ProtoVersion>0.0.3</ProtoVersion>
+    <VendoredProtoDir>$(MSBuildProjectDirectory)/proto</VendoredProtoDir>
 
     <PackageId>MozillaAI.Mcpd.Plugins.Sdk</PackageId>
     <Version>0.0.6</Version>
@@ -38,16 +38,13 @@
   </ItemGroup>
 
   <ItemGroup>
-    <Protobuf Include="$(MSBuildProjectDirectory)/proto/plugin.proto" GrpcServices="Server" ProtoRoot="$(MSBuildProjectDirectory)/proto" />
+    <Protobuf Include="$(VendoredProtoDir)/plugin.proto" GrpcServices="Server" ProtoRoot="$(VendoredProtoDir)" />
   </ItemGroup>
 
-  <Target Name="FetchProto" BeforeTargets="PrepareForBuild">
-    <MakeDir Directories="$(MSBuildProjectDirectory)/proto" />
-    <DownloadFile
-      SourceUrl="https://raw.githubusercontent.com/mozilla-ai/mcpd-proto/v$(ProtoVersion)/plugins/v1/plugin.proto"
-      DestinationFolder="$(MSBuildProjectDirectory)/proto"
-      DestinationFileName="plugin.proto"
-      SkipUnchangedFiles="true" />
+  <Target Name="VerifyVendoredProto" BeforeTargets="PrepareForBuild">
+    <Error
+      Condition="!Exists('$(VendoredProtoDir)/plugin.proto')"
+      Text="The vendored plugin.proto is missing. Run scripts/sync-proto.sh update to fetch the tag recorded in PROTO_VERSION." />
   </Target>
 
 </Project>

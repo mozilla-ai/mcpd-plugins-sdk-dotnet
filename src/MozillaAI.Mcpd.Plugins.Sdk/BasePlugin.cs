@@ -110,30 +110,26 @@ public class BasePlugin : Plugin.PluginBase
     }
 
     /// <summary>
-    /// HandleRequest passes through the request unchanged with continue=true.
+    /// HandleRequest passes the request through unchanged, with continue true and no response field set.
     /// </summary>
+    /// <remarks>
+    /// NOTE: A host applies only a change field on the request flow, so a pass-through must not set
+    /// StatusCode, Headers or Body. Setting them has no effect.
+    /// </remarks>
     public override Task<HTTPResponse> HandleRequest(HTTPRequest request, ServerCallContext context)
     {
-        return Task.FromResult(new HTTPResponse
-        {
-            Continue = true,
-            StatusCode = 0,
-            Headers = { request.Headers },
-            Body = request.Body
-        });
+        return Task.FromResult(new HTTPResponse { Continue = true });
     }
 
     /// <summary>
-    /// HandleResponse passes through the response unchanged with continue=true.
+    /// HandleResponse passes the response through unchanged, with continue true and no response field set.
     /// </summary>
+    /// <remarks>
+    /// NOTE: A returned body counts as a replacement, so a pass-through must not echo the body it was
+    /// given. Echoing it makes a host treat an unchanged response as modified.
+    /// </remarks>
     public override Task<HTTPResponse> HandleResponse(HTTPResponse request, ServerCallContext context)
     {
-        return Task.FromResult(new HTTPResponse
-        {
-            Continue = true,
-            StatusCode = request.StatusCode,
-            Headers = { request.Headers },
-            Body = request.Body
-        });
+        return Task.FromResult(new HTTPResponse { Continue = true });
     }
 }
